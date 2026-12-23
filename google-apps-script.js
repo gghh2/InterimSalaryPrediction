@@ -190,12 +190,171 @@ function handleSync(fromStr, toStr) {
   const from = fromStr ? parseDay(fromStr) : addDays(today, -7);
   const to = toStr ? parseDay(toStr) : addDays(today, 90);
 
+  // Connexion directe à Hublo (si identifiants configurés) : source la plus complète
+  let hubloApi = [];
+  let hubloApiError = null;
+  let hubloApiEnabled = false;
+  try {
+    const credentials = getHubloCredentials();
+    if (credentials) {
+      hubloApiEnabled = true;
+      hubloApi = getHubloApiEvents(credentials);
+    }
+  } catch (error) {
+    hubloApiError = error.message || String(error);
+  }
+
   return {
     success: true,
     version: API_VERSION,
-    hublo: getHubloEvents(),
+    hublo: getHubloEvents().concat(hubloApi),
+    hubloApiEnabled: hubloApiEnabled,
+    hubloApiOk: hubloApiEnabled && !hubloApiError,
+    hubloApiError: hubloApiError,
     busy: getBusyEvents(from, addDays(to, 1)),
     syncedAt: new Date().toISOString()
+  };
+}
+
+// ============================================================================
+// Connexion directe à Hublo (interface web interne, non documentée)
+// ============================================================================
+
+const HUBLO_BASE_URL = 'https://ng.hublo.com/bff-worker';
+const HUBLO_SESSION_CACHE_KEY = 'hublo_session_cookie';
+
+/**
+ * Identifiants Hublo stockés dans les propriétés du script
+ * (Paramètres du projet → Propriétés du script : HUBLO_PHONE, HUBLO_PASSWORD).
+ * Téléphone au format international : +33612345678
+ */
+function getHubloCredentials() {
+  const props = PropertiesService.getScriptProperties();
+  const phone = props.getProperty('HUBLO_PHONE');
+  const password = props.getProperty('HUBLO_PASSWORD');
+  if (!phone || !password) return null;
+  return { phone: normalizePhone(phone), password: password };
+}
+
+function normalizePhone(phone) {
+  const digits = String(phone).replace(/[^\d+]/g, '');
+  if (digits.startsWith('+')) return digits;
+  if (digits.startsWith('0')) return '+33' + digits.slice(1);
+  return '+' + digits;
+}
+
+/** Ouvre une session Hublo et renvoie l'en-tête Cookie à utiliser */
+function hubloLogin(credentials) {
+  const response = UrlFetchApp.fetch(HUBLO_BASE_URL + '/login', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ phone: credentials.phone, password: credentials.password }),
+    headers: { 'Origin': 'https://ng.hublo.com', 'Referer': 'https://ng.hublo.com/front/fr/worker/login' },
+    muteHttpExceptions: true,
+    followRedirects: false
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200 && code !== 201) {
+    throw new Error('Connexion Hublo refusée (HTTP ' + code + ') : vérifiez HUBLO_PHONE / HUBLO_PASSWORD');
+  }
+
+  let setCookies = response.getAllHeaders()['Set-Cookie'] || [];
+  if (!Array.isArray(setCookies)) setCookies = [setCookies];
+  const cookie = setCookies.map(c => String(c).split(';')[0]).filter(Boolean).join('; ');
+  if (!cookie) throw new Error('Connexion Hublo : session non reçue');
+
+  CacheService.getScriptCache().put(HUBLO_SESSION_CACHE_KEY, cookie, 6 * 3600);
+  return cookie;
+}
+
+/** GET authentifié ; se reconnecte une fois si la session a expiré */
+function hubloGet(path, credentials) {
+  const cache = CacheService.getScriptCache();
+  let cookie = cache.get(HUBLO_SESSION_CACHE_KEY) || hubloLogin(credentials);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = UrlFetchApp.fetch(HUBLO_BASE_URL + path, {
+      method: 'get',
+      headers: { 'Cookie': cookie, 'Origin': 'https://ng.hublo.com' },
+      muteHttpExceptions: true
+    });
+    const code = response.getResponseCode();
+    if (code === 200) return JSON.parse(response.getContentText());
+    if ((code === 401 || code === 440 || code === 403) && attempt === 0) {
+      cache.remove(HUBLO_SESSION_CACHE_KEY);
+      cookie = hubloLogin(credentials);
+      continue;
+    }
+    throw new Error('Hublo ' + path + ' : HTTP ' + code);
+  }
+}
+
+/**
+ * Lit missions attribuées, candidatures en attente, refus et offres réseau,
+ * au même format que les emails analysés (le plus récent l'emporte côté appli).
+ */
+function getHubloApiEvents(credentials) {
+  const now = new Date().toISOString();
+  const events = [];
+  const list = json => Array.isArray(json) ? json : (json && Array.isArray(json.result) ? json.result : []);
+
+  const fromShift = (shift, type) => {
+    const times = hubloTimes(shift.beginAt, shift.endAt);
+    return {
+      msgId: 'api:' + type + ':' + (shift.idInInstitution || shift.id),
+      type: type,
+      date: times.date,
+      startTime: times.startTime,
+      endTime: times.endTime,
+      establishment: shift.institutionName || '',
+      service: shift.serviceName || '',
+      hubloId: shift.idInInstitution || ('ADL' + shift.id),
+      offerKey: '',
+      url: 'https://ng.hublo.com/front/fr/worker/shifts/details/' + shift.id,
+      receivedAt: now,
+      source: 'api'
+    };
+  };
+
+  list(hubloGet('/shifts/upcoming', credentials)).forEach(s => events.push(fromShift(s, 'assigned')));
+  list(hubloGet('/shifts/pending', credentials)).forEach(s => events.push(fromShift(s, 'pending')));
+  list(hubloGet('/shifts/refused-by-admin', credentials)).forEach(s => events.push(fromShift(s, 'declined')));
+
+  // Offres de vos établissements uniquement (les offres "POOL" sont ignorées)
+  list(hubloGet('/offers', credentials))
+    .filter(o => o.context !== 'POOL')
+    .forEach(o => {
+      const times = hubloTimes(o.beginAt, o.endAt);
+      const remuneration = o.remuneration && o.remuneration.totalInCents
+        ? o.remuneration.totalInCents / 100 : null;
+      events.push({
+        msgId: 'api:offer:' + (o.idOffer || o.id),
+        type: 'offer',
+        date: times.date,
+        startTime: times.startTime,
+        endTime: times.endTime,
+        establishment: o.institutionName || '',
+        service: o.serviceName || '',
+        hubloId: '',
+        offerKey: o.idOffer || String(o.id),
+        url: 'https://ng.hublo.com/front/fr/worker/offers/details/' + (o.idOffer || o.id) + '/network',
+        remuneration: remuneration,
+        receivedAt: now,
+        source: 'api'
+      });
+    });
+
+  return events;
+}
+
+function hubloTimes(beginAt, endAt) {
+  const begin = new Date(beginAt);
+  const end = new Date(endAt);
+  return {
+    date: Utilities.formatDate(begin, TIMEZONE, 'yyyy-MM-dd'),
+    startTime: Utilities.formatDate(begin, TIMEZONE, 'HH:mm'),
+    endTime: Utilities.formatDate(end, TIMEZONE, 'HH:mm')
   };
 }
 
@@ -537,6 +696,19 @@ function test() {
   BUSY_CALENDAR_NAMES.forEach(name => {
     Logger.log('Agenda "' + name + '" : ' + (CalendarApp.getCalendarsByName(name).length ? 'trouvé' : 'INTROUVABLE'));
   });
+
+  const credentials = getHubloCredentials();
+  if (credentials) {
+    try {
+      const api = getHubloApiEvents(credentials);
+      Logger.log('Connexion Hublo OK : ' + api.length + ' élément(s)');
+      api.slice(0, 15).forEach(ev => Logger.log(JSON.stringify(ev)));
+    } catch (error) {
+      Logger.log('Connexion Hublo ÉCHOUÉE : ' + error.message);
+    }
+  } else {
+    Logger.log('Connexion Hublo non configurée (propriétés HUBLO_PHONE / HUBLO_PASSWORD)');
+  }
 
   const hublo = getHubloEvents();
   Logger.log(hublo.length + ' email(s) Hublo reconnu(s)');

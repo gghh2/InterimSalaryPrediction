@@ -99,6 +99,24 @@ Aucun identifiant Hublo n'est utilisé : tout passe par les emails `noreply@hubl
 6. **Déployer** → **Gérer les déploiements** → ✏️ **Modifier** → Version : **Nouvelle version** → **Déployer**
    - L'URL ne change pas : rien à reconfigurer dans l'application
 
+### 🔑 Option : connexion directe à Hublo (recommandée)
+
+Les emails « 📫 N nouvelles missions » ne contiennent aucun détail. Avec la connexion directe, le script lit
+directement sur Hublo **vos missions attribuées, vos candidatures en attente, vos refus et toutes les offres
+de vos établissements** (avec la rémunération quand elle est indiquée).
+
+1. Dans l'éditeur Apps Script : ⚙️ **Paramètres du projet** → **Propriétés du script** → **Ajouter**
+   - `HUBLO_PHONE` : votre numéro, ex. `0612345678` ou `+33612345678`
+   - `HUBLO_PASSWORD` : votre mot de passe Hublo
+2. Relancer `test()` → le journal doit afficher `Connexion Hublo OK`
+3. Redéployer une **nouvelle version** (comme à l'étape 6 ci-dessus)
+
+Les identifiants restent dans votre script Google (jamais dans l'application ni sur GitHub).
+⚠️ Cette connexion utilise l'interface interne du site Hublo : elle peut cesser de fonctionner si Hublo
+change son site ou active une vérification anti-robot. Dans ce cas, l'application affiche
+« Connexion Hublo : … » et continue avec les emails. Si vous changez de mot de passe Hublo,
+mettez à jour `HUBLO_PASSWORD`.
+
 Au premier lancement, l'application envoie toutes les missions à venir à l'agenda. Les événements déjà importés via ICS (même jour, même heure de début) sont **repris** et non dupliqués.
 
 ## 📁 **Où sont mes sauvegardes ?**

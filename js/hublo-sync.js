@@ -137,13 +137,15 @@ class HubloSync {
             this.cache = {
                 serverSupports: true,
                 hublo: result.hublo,
+                hubloApiOk: !!result.hubloApiOk,
                 busy: result.busy || [],
                 from,
                 to,
                 syncedAt: new Date().toISOString()
             };
             this.saveCache();
-            this.lastError = null;
+            // La connexion directe à Hublo peut échouer sans bloquer le reste (emails, agenda)
+            this.lastError = result.hubloApiError ? `Connexion Hublo : ${result.hubloApiError}` : null;
 
             // Première synchro avec le nouveau script, ou modifications faites hors ligne
             if (!this.state.calendarInitialized || this.state.pendingPush) {
@@ -239,7 +241,10 @@ class HubloSync {
             const byId = missions.find(m => m.hubloId === event.hubloId);
             if (byId) return byId;
         }
-        const sameDay = missions.filter(m => (m.date || '').split('T')[0] === event.date);
+        // Une mission déjà liée à une AUTRE mission Hublo ne peut pas correspondre
+        const sameDay = missions.filter(m =>
+            (m.date || '').split('T')[0] === event.date &&
+            !(m.hubloId && event.hubloId && m.hubloId !== event.hubloId));
         const sameStart = sameDay.find(m => m.startTime && m.startTime === event.startTime);
         if (sameStart) return sameStart;
         const active = sameDay.filter(m => m.status !== 'cancelled');
@@ -269,8 +274,10 @@ class HubloSync {
         // --- Récapitulatifs "N nouvelles missions" (sans détail) des 3 derniers jours ---
         const digestLimit = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
         const digests = events.filter(e => e.type === 'digest' && !this.state.processed[e.msgId]);
-        digests.filter(e => e.receivedAt < digestLimit).forEach(e => silent(e.msgId));
-        const recentDigests = digests.filter(e => e.receivedAt >= digestLimit);
+        // Inutile si la connexion directe a fourni la liste complète des offres
+        const apiOk = !!this.cache.hubloApiOk;
+        digests.filter(e => apiOk || e.receivedAt < digestLimit).forEach(e => silent(e.msgId));
+        const recentDigests = apiOk ? [] : digests.filter(e => e.receivedAt >= digestLimit);
         if (recentDigests.length) {
             const latest = recentDigests[recentDigests.length - 1];
             result.digest = {
@@ -282,7 +289,7 @@ class HubloSync {
         }
 
         // --- Changements de statut : ne garder que le dernier email par mission ---
-        const statusEvents = events.filter(e => ['assigned', 'declined', 'cancelled'].includes(e.type));
+        const statusEvents = events.filter(e => ['assigned', 'pending', 'declined', 'cancelled'].includes(e.type));
         const latestByKey = new Map();
         statusEvents.forEach(e => {
             const key = e.hubloId || `${e.date}|${e.startTime}`;
@@ -291,8 +298,23 @@ class HubloSync {
             latestByKey.set(key, e);
         });
 
+        // Créneaux sur lesquels une mission est attribuée ou une candidature en cours
+        const activeSlots = new Set();
+        latestByKey.forEach(e => {
+            if (e.type === 'assigned' || e.type === 'pending') activeSlots.add(`${e.date}|${e.startTime}`);
+        });
+
         latestByKey.forEach(event => {
             if (this.state.processed[event.msgId]) return;
+
+            // Refus/annulation d'une autre mission sur un créneau où vous êtes retenu :
+            // ne pas risquer d'annuler la mauvaise mission
+            if ((event.type === 'declined' || event.type === 'cancelled') &&
+                activeSlots.has(`${event.date}|${event.startTime}`)) {
+                const linked = missions.find(m => m.hubloId && m.hubloId === event.hubloId);
+                if (!linked) return silent(event.msgId);
+            }
+
             const mission = this.findMission(event, missions);
 
             if (event.type === 'assigned') {
@@ -304,6 +326,10 @@ class HubloSync {
                 } else {
                     silent(event.msgId);
                 }
+            } else if (event.type === 'pending') {
+                // Candidature envoyée sur Hublo (connexion directe uniquement)
+                if (mission || event.date < today) return silent(event.msgId);
+                result.suggestions.push({ kind: 'addPlanned', event });
             } else {
                 // declined / cancelled
                 if (mission && (mission.status === 'planned' || mission.status === 'confirmed')) {

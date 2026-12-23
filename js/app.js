@@ -121,6 +121,7 @@ class NurseSalaryApp {
         const kindInfo = {
             confirm: { icon: '✅', label: 'Mission attribuée', action: 'Confirmer' },
             add: { icon: '✅', label: 'Mission attribuée (absente du planning)', action: 'Ajouter' },
+            addPlanned: { icon: '📨', label: 'Candidature envoyée (absente du planning)', action: 'Ajouter' },
             cancel: { icon: '❌', label: '', action: 'Passer en Annulée' }
         };
 
@@ -161,7 +162,7 @@ class NurseSalaryApp {
                             ${esc(this.formatShortDate(e.date))} · ${esc(e.startTime)}-${esc(e.endTime)}
                             <span class="availability-badge ${badge.cls}" title="${esc(detail)}">${badge.text}</span>
                         </div>
-                        <div class="hublo-card-detail">${esc(e.service)}${e.establishment ? ' · ' + esc(e.establishment) : ''}</div>
+                        <div class="hublo-card-detail">${esc(e.service)}${e.establishment ? ' · ' + esc(e.establishment) : ''}${e.remuneration ? ' · ' + esc(this.salaryManager.formatCurrency(e.remuneration)) : ''}</div>
                         ${availability.events.length ? `<div class="hublo-card-agenda">📅 ${esc(availability.events.map(ev => window.HubloSync.describeBusy(ev)).join(' · '))}</div>` : ''}
                     </div>
                     <div class="hublo-card-actions">
@@ -241,8 +242,8 @@ class NurseSalaryApp {
         if (!suggestion) return;
         const e = suggestion.event;
 
-        if (suggestion.kind === 'add') {
-            this.openHubloPrefilledMission(e, 'confirmed', [e.msgId]);
+        if (suggestion.kind === 'add' || suggestion.kind === 'addPlanned') {
+            this.openHubloPrefilledMission(e, suggestion.kind === 'add' ? 'confirmed' : 'planned', [e.msgId]);
             return;
         }
 
