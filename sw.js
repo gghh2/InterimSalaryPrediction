@@ -7,7 +7,7 @@
  * pour purger l'ancien cache sur les appareils.
  */
 
-const CACHE_NAME = 'nurse-salary-tracker-v1.1.2';
+const CACHE_NAME = 'nurse-salary-tracker-v1.2.0';
 
 const urlsToCache = [
   './',
@@ -19,6 +19,7 @@ const urlsToCache = [
   './js/swipe-handler.js',
   './js/mobile-sticky.js',
   './js/google-drive-sync.js',
+  './js/hublo-sync.js',
   './manifest.json',
   // Font Awesome (CDN)
   'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css'

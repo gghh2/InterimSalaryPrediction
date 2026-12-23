@@ -148,6 +148,9 @@
                     </div>
                 </div>
                 
+                <!-- Hublo & Google Agenda : suggestions et offres (rempli dynamiquement) -->
+                <div id="hublo-panel" class="hublo-panel" style="display: none;"></div>
+
                 <div class="planning-grid" id="planning-grid">
                     <!-- Le calendrier sera généré dynamiquement -->
                 </div>
@@ -241,6 +244,7 @@
                     <div class="backup-card">
                         <h3><i class="fas fa-calendar-alt"></i> Exporter vers Calendar</h3>
                         <p>Téléchargez vos missions au format ICS pour Google Calendar</p>
+                        <p class="install-hint">Inutile si la synchro Google est configurée : les missions sont écrites automatiquement dans votre agenda.</p>
                         <button class="btn btn-primary" id="export-ics-btn">
                             Télécharger ICS
                         </button>
@@ -368,6 +372,7 @@
                 <div class="form-group">
                     <label for="mission-date">Date</label>
                     <input type="date" id="mission-date" required>
+                    <div id="mission-agenda-info" class="mission-agenda-info" style="display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label for="mission-rate">Type de mission</label>
@@ -553,6 +558,7 @@
     <script src="js/swipe-handler.js"></script>
     <script src="js/mobile-sticky.js"></script>
     <script src="js/google-drive-sync.js"></script>
+    <script src="js/hublo-sync.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

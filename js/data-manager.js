@@ -287,6 +287,8 @@ class DataManager {
     saveMissions(missions) {
         try {
             localStorage.setItem(this.STORAGE_KEYS.MISSIONS, JSON.stringify(missions));
+            // Prévenir les modules intéressés (ex. synchro Google Agenda)
+            window.dispatchEvent(new CustomEvent('missions-changed'));
             return true;
         } catch (error) {
             console.error('Erreur lors de la sauvegarde des missions:', error);
@@ -926,19 +928,6 @@ class DataManager {
             }
         } catch (error) {
             console.error('Erreur lors de l\'import des données:', error);
-            return false;
-        }
-    }
-
-    /**
-     * Sauvegarde les missions (utilitaire pour migrateSchedules)
-     */
-    saveMissions(missions) {
-        try {
-            localStorage.setItem(this.STORAGE_KEYS.MISSIONS, JSON.stringify(missions));
-            return true;
-        } catch (error) {
-            console.error('Erreur lors de la sauvegarde des missions:', error);
             return false;
         }
     }

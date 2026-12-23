@@ -79,6 +79,46 @@ Vous pouvez maintenant :
 - **📤 Sauvegarder sur Drive** : Envoie vos données vers Google Drive
 - **📥 Restaurer depuis Drive** : Récupère votre dernière sauvegarde
 
+## 🔔 **Mise à jour du script : Hublo + Google Agenda**
+
+Le même script lit aussi vos **emails Hublo** (Gmail) et vos **agendas Google** :
+- missions attribuées / non retenues / annulées → suggestions à valider dans le Planning ;
+- nouvelles offres de vos établissements → badge 🟢 Libre / 🟠 À vérifier / 🔴 Occupé ;
+- pastille violette sur les jours où vous avez déjà quelque chose de prévu ;
+- missions à venir écrites automatiquement dans l'agenda « 🏥 Infirmier Nicos ».
+
+Aucun identifiant Hublo n'est utilisé : tout passe par les emails `noreply@hublo.com`.
+
+**Pour activer (une seule fois) :**
+1. Ouvrir le projet sur [script.google.com](https://script.google.com)
+2. Remplacer tout le code par le nouveau `google-apps-script.js`
+3. ⚠️ Dans `getToken()`, **remettre votre token actuel** (celui déjà saisi dans l'application)
+4. Vérifier en haut du fichier les noms d'agendas (`MISSION_CALENDAR_NAME`, `BUSY_CALENDAR_NAMES`)
+5. Sélectionner la fonction `test` → **Exécuter** → accepter les nouvelles autorisations (Gmail, Agenda)
+   - Le journal affiche les emails Hublo reconnus et les événements des 14 prochains jours
+6. **Déployer** → **Gérer les déploiements** → ✏️ **Modifier** → Version : **Nouvelle version** → **Déployer**
+   - L'URL ne change pas : rien à reconfigurer dans l'application
+
+### 🔑 Option : connexion directe à Hublo (recommandée)
+
+Les emails « 📫 N nouvelles missions » ne contiennent aucun détail. Avec la connexion directe, le script lit
+directement sur Hublo **vos missions attribuées, vos candidatures en attente, vos refus et toutes les offres
+de vos établissements** (avec la rémunération quand elle est indiquée).
+
+1. Dans l'éditeur Apps Script : ⚙️ **Paramètres du projet** → **Propriétés du script** → **Ajouter**
+   - `HUBLO_PHONE` : votre numéro, ex. `0612345678` ou `+33612345678`
+   - `HUBLO_PASSWORD` : votre mot de passe Hublo
+2. Relancer `test()` → le journal doit afficher `Connexion Hublo OK`
+3. Redéployer une **nouvelle version** (comme à l'étape 6 ci-dessus)
+
+Les identifiants restent dans votre script Google (jamais dans l'application ni sur GitHub).
+⚠️ Cette connexion utilise l'interface interne du site Hublo : elle peut cesser de fonctionner si Hublo
+change son site ou active une vérification anti-robot. Dans ce cas, l'application affiche
+« Connexion Hublo : … » et continue avec les emails. Si vous changez de mot de passe Hublo,
+mettez à jour `HUBLO_PASSWORD`.
+
+Au premier lancement, l'application envoie toutes les missions à venir à l'agenda. Les événements déjà importés via ICS (même jour, même heure de début) sont **repris** et non dupliqués.
+
 ## 📁 **Où sont mes sauvegardes ?**
 
 Les backups sont stockés dans Google Drive :
