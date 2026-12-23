@@ -27,6 +27,7 @@ const MAX_BACKUPS = 10; // Garder les 10 derniers backups
 const MISSION_CALENDAR_NAME = '🏥 Infirmier Nicos';
 
 // Agendas dont les événements comptent comme "déjà quelque chose de prévu"
+// (l'agenda des missions compte aussi, hors événements créés par l'application)
 const BUSY_CALENDAR_NAMES = ['Quotidien', 'Agenda Nicos et Sarah', 'Famille', 'Sarah'];
 
 // Nombre de jours d'emails Hublo analysés
@@ -498,24 +499,28 @@ function parseHubloEmail(subject, body) {
 
 /**
  * Renvoie les événements des agendas "occupés" entre from (inclus) et to (exclu).
- * L'agenda des missions n'est pas inclus : les missions sont déjà connues de l'application.
+ * L'agenda des missions est inclus, sauf les événements créés par l'application
+ * (tag MISSION_TAG) : un événement saisi à la main dans cet agenda compte comme occupé.
+ * L'application écarte en plus ceux qui correspondent à une de ses missions (anciens imports ICS).
  */
 function getBusyEvents(from, to) {
   const busy = [];
 
-  BUSY_CALENDAR_NAMES.forEach(name => {
+  BUSY_CALENDAR_NAMES.concat([MISSION_CALENDAR_NAME]).forEach(name => {
     const calendars = CalendarApp.getCalendarsByName(name);
     if (!calendars.length) return;
     const calendar = calendars[0];
+    const isMissionCalendar = name === MISSION_CALENDAR_NAME;
 
     calendar.getEvents(from, to).forEach(event => {
-      // Ignorer les événements explicitement "disponible" (transparents) n'est pas
-      // exposé par CalendarApp : on garde tout, l'application affiche le détail.
+      if (isMissionCalendar && event.getTag(MISSION_TAG)) return;
+
       const item = {
         title: event.getTitle() || '(sans titre)',
         calendar: name,
         allDay: event.isAllDayEvent()
       };
+      if (isMissionCalendar) item.missionCalendar = true;
 
       if (item.allDay) {
         item.startDate = formatDay(event.getAllDayStartDate());

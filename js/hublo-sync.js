@@ -183,7 +183,14 @@ class HubloSync {
         const dayStart = HubloSync.toMinutes(dateStr, '00:00');
         const dayEnd = dayStart + 24 * 60;
 
+        // Agenda des missions : écarter les événements qui sont en fait une mission de l'appli
+        // (ancien import ICS pas encore repris) — même jour, même heure de début
+        const missionStarts = new Set(window.dataManager.getMissions()
+            .filter(m => m.status !== 'cancelled' && m.startTime)
+            .map(m => `${(m.date || '').split('T')[0]}T${m.startTime}`));
+
         return this.cache.busy.filter(ev => {
+            if (ev.missionCalendar && !ev.allDay && missionStarts.has(ev.start)) return false;
             if (ev.allDay) return ev.startDate <= dateStr && dateStr <= ev.endDate;
             const start = new Date(ev.start).getTime() / 60000;
             const end = new Date(ev.end).getTime() / 60000;
