@@ -46,6 +46,11 @@ const MISSION_TAG = 'nstMissionId';
  * GET - Récupérer le dernier backup, ou synchroniser Hublo + Agenda
  */
 function doGet(e) {
+  if (!e || !e.parameter) {
+    Logger.log('doGet est appelée par l\'application, pas depuis l\'éditeur. ' +
+      'Pour tester : choisissez "test" dans la liste à côté de ▶ Exécuter.');
+    return;
+  }
   try {
     if (!e.parameter.token || e.parameter.token !== getToken()) {
       return createResponse({ success: false, error: 'Token invalide' });
@@ -66,6 +71,11 @@ function doGet(e) {
  * POST - Sauvegarder un nouveau backup, ou synchroniser l'agenda des missions
  */
 function doPost(e) {
+  if (!e || !e.postData) {
+    Logger.log('doPost est appelée par l\'application, pas depuis l\'éditeur. ' +
+      'Pour tester : choisissez "test" dans la liste à côté de ▶ Exécuter.');
+    return;
+  }
   try {
     const data = JSON.parse(e.postData.contents);
 
