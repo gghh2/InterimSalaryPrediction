@@ -114,8 +114,8 @@ class NurseSalaryApp {
             return;
         }
 
-        const { suggestions, offers } = hubloSync.getSuggestions();
-        this.hubloView = { suggestions, offers };
+        const { suggestions, offers, digest } = hubloSync.getSuggestions();
+        this.hubloView = { suggestions, offers, digest };
         const esc = s => this.escapeHtml(s);
 
         const kindInfo = {
@@ -172,6 +172,30 @@ class NurseSalaryApp {
                 </div>`;
         }).join('');
 
+        // Récapitulatif Hublo sans détail : lien vers la liste + jours libres
+        let digestHtml = '';
+        if (digest) {
+            const freeDays = hubloSync.getFreeDays(14);
+            const freeText = freeDays.length
+                ? freeDays.map(d => this.formatShortDate(d)).join(' · ')
+                : 'aucun jour entièrement libre';
+            const received = new Date(digest.receivedAt).toLocaleString('fr-FR', {
+                weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+            });
+            digestHtml = `
+                <div class="hublo-card hublo-digest">
+                    <div class="hublo-card-main">
+                        <div class="hublo-card-title">📫 ${digest.count} nouvelle${digest.count > 1 ? 's' : ''} mission${digest.count > 1 ? 's' : ''} publiée${digest.count > 1 ? 's' : ''}</div>
+                        <div class="hublo-card-detail">Reçu ${esc(received)} · détails non fournis par Hublo</div>
+                        <div class="hublo-card-agenda">🟢 Vos jours libres (14 j) : ${esc(freeText)}</div>
+                    </div>
+                    <div class="hublo-card-actions">
+                        <a class="btn btn-primary btn-small" href="${esc(digest.url)}" target="_blank" rel="noopener">Voir les offres</a>
+                        <button class="btn btn-secondary btn-small" onclick="app.hubloDigestSeen()">Vu</button>
+                    </div>
+                </div>`;
+        }
+
         const errorHtml = hubloSync.lastError
             ? `<div class="hublo-error"><i class="fas fa-exclamation-triangle"></i> ${esc(hubloSync.lastError)}</div>`
             : '';
@@ -187,13 +211,14 @@ class NurseSalaryApp {
                 </div>
             </div>
             ${errorHtml}
+            ${digestHtml}
             ${suggestions.length ? `<div class="hublo-section-title">À mettre à jour (${suggestions.length})</div>${suggestionsHtml}` : ''}
             ${offers.length ? `
                 <div class="hublo-section-title">
                     Offres Hublo (${offers.length})
                     <button class="hublo-link-btn" onclick="app.hubloIgnoreAllOffers()">Tout masquer</button>
                 </div>${offersHtml}` : ''}
-            ${!suggestions.length && !offers.length && !errorHtml ? '<div class="hublo-empty">✅ Rien à mettre à jour</div>' : ''}
+            ${!suggestions.length && !offers.length && !digest && !errorHtml ? '<div class="hublo-empty">✅ Rien à mettre à jour</div>' : ''}
         `;
         panel.style.display = 'block';
     }
@@ -248,6 +273,13 @@ class NurseSalaryApp {
         const item = listName === 'offer' ? view.offers[index] : view.suggestions[index];
         if (!item) return;
         window.hubloSync.markProcessed(item.msgIds || item.event.msgId, 'ignored');
+        this.renderHubloPanel();
+    }
+
+    hubloDigestSeen() {
+        const digest = this.hubloView && this.hubloView.digest;
+        if (!digest) return;
+        window.hubloSync.markProcessed(digest.msgIds, 'seen');
         this.renderHubloPanel();
     }
 

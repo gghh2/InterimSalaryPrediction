@@ -206,7 +206,8 @@ function handleSync(fromStr, toStr) {
 function getHubloEvents() {
   const query = 'from:noreply@hublo.com newer_than:' + HUBLO_LOOKBACK_DAYS + 'd -subject:Pool ' +
     '{subject:"Mission attribuée" subject:"Candidature non retenue" ' +
-    'subject:"Mission annulée" subject:"nouvelle mission est disponible"}';
+    'subject:"Mission annulée" subject:"nouvelle mission est disponible" ' +
+    'subject:"nouvelle mission disponible" subject:"nouvelles missions sont disponibles"}';
 
   const threads = GmailApp.search(query, 0, 200);
   const cache = CacheService.getScriptCache();
@@ -245,6 +246,18 @@ function getHubloEvents() {
 function parseHubloEmail(subject, body) {
   subject = subject || '';
   body = body || '';
+
+  // Récapitulatif "📫 N nouvelles missions sont disponibles" : aucun détail,
+  // seulement le nombre d'offres et un lien vers la liste Hublo
+  if (/nouvelles? missions? (sont )?disponibles? !?$/i.test(subject.trim()) && !/est disponible/i.test(subject) && !/Pool/i.test(subject)) {
+    const countMatch = subject.match(/(\d+)\s+nouvelle/);
+    const listUrl = body.match(/https:\/\/ng\.hublo\.com\/front\/fr\/worker\/offers(?=[?\s)])/);
+    return {
+      type: 'digest',
+      count: countMatch ? parseInt(countMatch[1], 10) : 1,
+      url: listUrl ? listUrl[0] : 'https://ng.hublo.com/front/fr/worker/offers'
+    };
+  }
 
   let type = null;
   if (/Mission attribu[ée]e/i.test(subject)) type = 'assigned';

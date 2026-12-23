@@ -1889,3 +1889,8 @@ body {
         text-align: center;
     }
 }
+
+.hublo-card.hublo-digest {
+    border-left-color: #805ad5;
+    background: #faf5ff;
+}

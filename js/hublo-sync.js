@@ -266,8 +266,23 @@ class HubloSync {
             }
         };
 
+        // --- Récapitulatifs "N nouvelles missions" (sans détail) des 3 derniers jours ---
+        const digestLimit = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+        const digests = events.filter(e => e.type === 'digest' && !this.state.processed[e.msgId]);
+        digests.filter(e => e.receivedAt < digestLimit).forEach(e => silent(e.msgId));
+        const recentDigests = digests.filter(e => e.receivedAt >= digestLimit);
+        if (recentDigests.length) {
+            const latest = recentDigests[recentDigests.length - 1];
+            result.digest = {
+                count: recentDigests.reduce((sum, e) => sum + (e.count || 1), 0),
+                receivedAt: latest.receivedAt,
+                url: latest.url,
+                msgIds: recentDigests.map(e => e.msgId)
+            };
+        }
+
         // --- Changements de statut : ne garder que le dernier email par mission ---
-        const statusEvents = events.filter(e => e.type !== 'offer');
+        const statusEvents = events.filter(e => ['assigned', 'declined', 'cancelled'].includes(e.type));
         const latestByKey = new Map();
         statusEvents.forEach(e => {
             const key = e.hubloId || `${e.date}|${e.startTime}`;
@@ -330,6 +345,22 @@ class HubloSync {
 
         if (stateChanged) this.saveState();
         return result;
+    }
+
+    /**
+     * Jours sans mission ni événement d'agenda sur les prochains jours (à partir de demain).
+     */
+    getFreeDays(days = 14) {
+        const missions = window.dataManager.getMissions().filter(m => m.status !== 'cancelled');
+        const busyMissionDays = new Set(missions.map(m => (m.date || '').split('T')[0]));
+        const free = [];
+        for (let i = 1; i <= days; i++) {
+            const date = HubloSync.addDays(HubloSync.todayStr(), i);
+            if (busyMissionDays.has(date)) continue;
+            if (this.getBusyForDate(date).length) continue;
+            free.push(date);
+        }
+        return free;
     }
 
     slotsOverlap(dateStr, startA, endA, startB, endB) {
