@@ -79,6 +79,28 @@ Vous pouvez maintenant :
 - **📤 Sauvegarder sur Drive** : Envoie vos données vers Google Drive
 - **📥 Restaurer depuis Drive** : Récupère votre dernière sauvegarde
 
+## 🔔 **Mise à jour du script : Hublo + Google Agenda**
+
+Le même script lit aussi vos **emails Hublo** (Gmail) et vos **agendas Google** :
+- missions attribuées / non retenues / annulées → suggestions à valider dans le Planning ;
+- nouvelles offres de vos établissements → badge 🟢 Libre / 🟠 À vérifier / 🔴 Occupé ;
+- pastille violette sur les jours où vous avez déjà quelque chose de prévu ;
+- missions à venir écrites automatiquement dans l'agenda « 🏥 Infirmier Nicos ».
+
+Aucun identifiant Hublo n'est utilisé : tout passe par les emails `noreply@hublo.com`.
+
+**Pour activer (une seule fois) :**
+1. Ouvrir le projet sur [script.google.com](https://script.google.com)
+2. Remplacer tout le code par le nouveau `google-apps-script.js`
+3. ⚠️ Dans `getToken()`, **remettre votre token actuel** (celui déjà saisi dans l'application)
+4. Vérifier en haut du fichier les noms d'agendas (`MISSION_CALENDAR_NAME`, `BUSY_CALENDAR_NAMES`)
+5. Sélectionner la fonction `test` → **Exécuter** → accepter les nouvelles autorisations (Gmail, Agenda)
+   - Le journal affiche les emails Hublo reconnus et les événements des 14 prochains jours
+6. **Déployer** → **Gérer les déploiements** → ✏️ **Modifier** → Version : **Nouvelle version** → **Déployer**
+   - L'URL ne change pas : rien à reconfigurer dans l'application
+
+Au premier lancement, l'application envoie toutes les missions à venir à l'agenda. Les événements déjà importés via ICS (même jour, même heure de début) sont **repris** et non dupliqués.
+
 ## 📁 **Où sont mes sauvegardes ?**
 
 Les backups sont stockés dans Google Drive :

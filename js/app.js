@@ -45,9 +45,287 @@ class NurseSalaryApp {
         
         this.loadPlanning();
         this.showNotification('Application chargée avec succès', 'success');
-        
+
         // Enregistrer le Service Worker pour PWA
         this.registerServiceWorker();
+
+        // Récupérer les emails Hublo et l'agenda Google (silencieux si non configuré)
+        this.runHubloSync();
+    }
+
+    /* ==================================================================== */
+    /* Hublo & Google Agenda                                                */
+    /* ==================================================================== */
+
+    /**
+     * Synchronise Hublo (emails) + Google Agenda, puis rafraîchit l'affichage.
+     * @param {boolean} manual - lancé par le bouton (affiche le résultat)
+     */
+    async runHubloSync(manual = false) {
+        const hubloSync = window.hubloSync;
+        if (!hubloSync || !hubloSync.isConfigured()) {
+            if (manual) this.showNotification('Configurez d\'abord la synchronisation Google (section Sauvegarde)', 'warning');
+            return;
+        }
+
+        const refreshBtn = document.getElementById('hublo-refresh-btn');
+        if (refreshBtn) refreshBtn.classList.add('spinning');
+
+        const result = await hubloSync.sync();
+
+        // Rafraîchit le planning (pastilles agenda) et le panneau Hublo
+        this.loadPlanning();
+
+        if (manual) {
+            if (result.success) {
+                this.showNotification('Hublo et agenda synchronisés', 'success', 3000);
+            } else if (result.error) {
+                this.showNotification(`Synchro impossible : ${this.escapeHtml(result.error)}`, 'error');
+            }
+        }
+    }
+
+    escapeHtml(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /** "ven. 1 janv." */
+    formatShortDate(dateStr) {
+        return new Date(dateStr + 'T00:00:00').toLocaleDateString('fr-FR', {
+            weekday: 'short', day: 'numeric', month: 'short'
+        });
+    }
+
+    /**
+     * Affiche le panneau Hublo : suggestions de changement de statut et offres.
+     */
+    renderHubloPanel() {
+        const panel = document.getElementById('hublo-panel');
+        const hubloSync = window.hubloSync;
+        if (!panel) return;
+
+        if (!hubloSync || !hubloSync.isConfigured()) {
+            panel.style.display = 'none';
+            return;
+        }
+
+        const { suggestions, offers } = hubloSync.getSuggestions();
+        this.hubloView = { suggestions, offers };
+        const esc = s => this.escapeHtml(s);
+
+        const kindInfo = {
+            confirm: { icon: '✅', label: 'Mission attribuée', action: 'Confirmer' },
+            add: { icon: '✅', label: 'Mission attribuée (absente du planning)', action: 'Ajouter' },
+            cancel: { icon: '❌', label: '', action: 'Passer en Annulée' }
+        };
+
+        const suggestionsHtml = suggestions.map((s, i) => {
+            const e = s.event;
+            const info = kindInfo[s.kind];
+            const label = s.kind === 'cancel'
+                ? (e.type === 'declined' ? 'Candidature non retenue' : 'Mission annulée par l\'établissement')
+                : info.label;
+            return `
+                <div class="hublo-card hublo-suggestion hublo-${s.kind}">
+                    <div class="hublo-card-main">
+                        <div class="hublo-card-title">${info.icon} ${esc(label)}</div>
+                        <div class="hublo-card-detail">${esc(this.formatShortDate(e.date))} · ${esc(e.startTime)}-${esc(e.endTime)} · ${esc(e.service || e.establishment)}</div>
+                    </div>
+                    <div class="hublo-card-actions">
+                        <button class="btn btn-primary btn-small" onclick="app.hubloAction('suggestion', ${i})">${info.action}</button>
+                        <button class="btn btn-secondary btn-small" onclick="app.hubloIgnore('suggestion', ${i})">Ignorer</button>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const availabilityInfo = {
+            free: { cls: 'free', text: '🟢 Libre' },
+            check: { cls: 'check', text: '🟠 À vérifier' },
+            busy: { cls: 'busy', text: '🔴 Occupé' }
+        };
+
+        const offersHtml = offers.map((o, i) => {
+            const e = o.event;
+            const availability = hubloSync.getAvailability(e.date, e.startTime, e.endTime);
+            const badge = availabilityInfo[availability.level];
+            const detail = availability.events.map(ev => window.HubloSync.describeBusy(ev)).join('\n');
+            return `
+                <div class="hublo-card hublo-offer">
+                    <div class="hublo-card-main">
+                        <div class="hublo-card-title">
+                            ${esc(this.formatShortDate(e.date))} · ${esc(e.startTime)}-${esc(e.endTime)}
+                            <span class="availability-badge ${badge.cls}" title="${esc(detail)}">${badge.text}</span>
+                        </div>
+                        <div class="hublo-card-detail">${esc(e.service)}${e.establishment ? ' · ' + esc(e.establishment) : ''}</div>
+                        ${availability.events.length ? `<div class="hublo-card-agenda">📅 ${esc(availability.events.map(ev => window.HubloSync.describeBusy(ev)).join(' · '))}</div>` : ''}
+                    </div>
+                    <div class="hublo-card-actions">
+                        ${e.url ? `<a class="btn btn-secondary btn-small" href="${esc(e.url)}" target="_blank" rel="noopener">Voir sur Hublo</a>` : ''}
+                        <button class="btn btn-primary btn-small" onclick="app.hubloAction('offer', ${i})">J'ai postulé</button>
+                        <button class="btn btn-secondary btn-small" onclick="app.hubloIgnore('offer', ${i})">Ignorer</button>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const errorHtml = hubloSync.lastError
+            ? `<div class="hublo-error"><i class="fas fa-exclamation-triangle"></i> ${esc(hubloSync.lastError)}</div>`
+            : '';
+
+        panel.innerHTML = `
+            <div class="hublo-panel-header">
+                <h3><i class="fas fa-bell"></i> Hublo &amp; Agenda</h3>
+                <div class="hublo-panel-status">
+                    <span>${esc(hubloSync.getLastSyncText())}</span>
+                    <button id="hublo-refresh-btn" class="hublo-refresh-btn" title="Synchroniser" onclick="app.runHubloSync(true)">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+            </div>
+            ${errorHtml}
+            ${suggestions.length ? `<div class="hublo-section-title">À mettre à jour (${suggestions.length})</div>${suggestionsHtml}` : ''}
+            ${offers.length ? `
+                <div class="hublo-section-title">
+                    Offres Hublo (${offers.length})
+                    <button class="hublo-link-btn" onclick="app.hubloIgnoreAllOffers()">Tout masquer</button>
+                </div>${offersHtml}` : ''}
+            ${!suggestions.length && !offers.length && !errorHtml ? '<div class="hublo-empty">✅ Rien à mettre à jour</div>' : ''}
+        `;
+        panel.style.display = 'block';
+    }
+
+    /**
+     * Accepte une suggestion ou une offre Hublo.
+     */
+    hubloAction(listName, index) {
+        const view = this.hubloView || { suggestions: [], offers: [] };
+        const hubloSync = window.hubloSync;
+
+        if (listName === 'offer') {
+            const offer = view.offers[index];
+            if (!offer) return;
+            this.openHubloPrefilledMission(offer.event, 'planned', offer.msgIds);
+            return;
+        }
+
+        const suggestion = view.suggestions[index];
+        if (!suggestion) return;
+        const e = suggestion.event;
+
+        if (suggestion.kind === 'add') {
+            this.openHubloPrefilledMission(e, 'confirmed', [e.msgId]);
+            return;
+        }
+
+        const mission = suggestion.mission;
+        const update = {
+            status: suggestion.kind === 'confirm' ? 'confirmed' : 'cancelled',
+            hubloId: e.hubloId || mission.hubloId || null,
+            hubloUrl: e.url || mission.hubloUrl || null,
+            startTime: mission.startTime || e.startTime,
+            endTime: mission.endTime || e.endTime
+        };
+
+        if (this.dataManager.updateMission(mission.id, update)) {
+            hubloSync.markProcessed(e.msgId, 'accepted');
+            this.showNotification(
+                update.status === 'confirmed' ? 'Mission confirmée' : 'Mission passée en Annulée',
+                'success', 3000
+            );
+            this.loadPlanning();
+            if (this.currentSection === 'dashboard') this.loadDashboard();
+        } else {
+            this.showNotification('Erreur lors de la mise à jour de la mission', 'error');
+        }
+    }
+
+    hubloIgnore(listName, index) {
+        const view = this.hubloView || { suggestions: [], offers: [] };
+        const item = listName === 'offer' ? view.offers[index] : view.suggestions[index];
+        if (!item) return;
+        window.hubloSync.markProcessed(item.msgIds || item.event.msgId, 'ignored');
+        this.renderHubloPanel();
+    }
+
+    hubloIgnoreAllOffers() {
+        const view = this.hubloView || { offers: [] };
+        if (!view.offers.length) return;
+        if (!confirm(`Masquer les ${view.offers.length} offre(s) Hublo affichée(s) ?`)) return;
+        view.offers.forEach(o => window.hubloSync.markProcessed(o.msgIds, 'ignored'));
+        this.renderHubloPanel();
+    }
+
+    /**
+     * Ouvre la modale de création pré-remplie depuis un email Hublo.
+     */
+    openHubloPrefilledMission(event, status, msgIds) {
+        this.openMissionModal(null, event.date, {
+            event,
+            msgIds,
+            status,
+            rateId: window.hubloSync.guessRate(event),
+            startTime: event.startTime,
+            endTime: event.endTime,
+            service: event.service
+        });
+    }
+
+    /**
+     * Pré-remplit la modale de création avec les informations d'un email Hublo.
+     */
+    applyHubloPrefill(prefill) {
+        document.getElementById('mission-modal-title').textContent =
+            prefill.status === 'confirmed' ? 'Mission attribuée (Hublo)' : 'Candidature Hublo';
+
+        if (prefill.rateId) {
+            const rateSelect = document.getElementById('mission-rate');
+            rateSelect.value = prefill.rateId;
+            // Déclenche l'auto-complétion (établissement, tarifs) du type de mission
+            rateSelect.dispatchEvent(new Event('change'));
+        }
+
+        // Les horaires Hublo priment sur ceux du tarif
+        if (prefill.startTime) document.getElementById('mission-start-time').value = prefill.startTime;
+        if (prefill.endTime) document.getElementById('mission-end-time').value = prefill.endTime;
+        if (prefill.service) document.getElementById('mission-service').value = prefill.service;
+        document.getElementById('mission-status').value = prefill.status;
+
+        // Montrer les horaires pour vérification
+        this.setAccordionOpen('horaires', true);
+    }
+
+    /**
+     * Affiche sous la date de la modale ce qui est prévu dans Google Agenda ce jour-là.
+     */
+    updateMissionAgendaInfo() {
+        const infoEl = document.getElementById('mission-agenda-info');
+        const hubloSync = window.hubloSync;
+        if (!infoEl) return;
+
+        const date = document.getElementById('mission-date').value;
+        if (!date || !hubloSync || !hubloSync.serverSupportsSync()) {
+            infoEl.style.display = 'none';
+            return;
+        }
+
+        const startTime = document.getElementById('mission-start-time').value;
+        const endTime = document.getElementById('mission-end-time').value;
+        const availability = hubloSync.getAvailability(date, startTime, endTime);
+
+        infoEl.className = `mission-agenda-info ${availability.level}`;
+        if (availability.level === 'free') {
+            infoEl.innerHTML = '✅ Rien de prévu dans votre agenda ce jour-là';
+        } else {
+            const lines = hubloSync.getBusyForDate(date)
+                .map(ev => `<div>${this.escapeHtml(window.HubloSync.describeBusy(ev))}</div>`).join('');
+            const title = availability.level === 'busy' ? '🔴 Conflit avec votre agenda :' : '📅 Ce jour-là :';
+            infoEl.innerHTML = `<strong>${title}</strong>${lines}`;
+        }
+        infoEl.style.display = 'block';
     }
 
     /**
@@ -240,6 +518,12 @@ class NurseSalaryApp {
             header.addEventListener('click', () => {
                 header.closest('.accordion').classList.toggle('open');
             });
+        });
+
+        // Infos Google Agenda sous la date : recalculées quand la date ou les horaires changent
+        ['mission-date', 'mission-start-time', 'mission-end-time'].forEach(id => {
+            const input = document.getElementById(id);
+            if (input) input.addEventListener('change', () => this.updateMissionAgendaInfo());
         });
 
         // Quand le statut passe à "Réalisée", on déplie automatiquement "Salaire réel"
@@ -544,12 +828,15 @@ class NurseSalaryApp {
         
         // Mettre à jour le statut
         this.updateDriveSyncStatus();
-        
+
         this.showNotification(
             '✅ Configuration Google Drive enregistrée ! Vous pouvez maintenant sauvegarder et restaurer.',
             'success',
             5000
         );
+
+        // Lancer la synchro Hublo / Agenda avec la nouvelle configuration
+        this.runHubloSync();
     }
     
     /**
@@ -1126,6 +1413,9 @@ class NurseSalaryApp {
         
         // Afficher le récapitulatif mensuel par établissement
         this.displayMonthlyStatsByEstablishment(planningData.monthlyEstablishmentStats);
+
+        // Suggestions Hublo (dépendent des missions, à recalculer à chaque changement)
+        this.renderHubloPanel();
     }
 
     /**
@@ -1186,10 +1476,22 @@ class NurseSalaryApp {
                 `;
             }).join('');
 
+            const dateStr = `${day.date.getFullYear()}-${String(day.date.getMonth() + 1).padStart(2, '0')}-${String(day.date.getDate()).padStart(2, '0')}`;
+
+            // Pastille Google Agenda : quelque chose est déjà prévu ce jour-là
+            let agendaDot = '';
+            if (window.hubloSync) {
+                const busy = window.hubloSync.getBusyForDate(dateStr);
+                if (busy.length) {
+                    const detail = this.escapeHtml(busy.map(ev => window.HubloSync.describeBusy(ev)).join('\n'));
+                    agendaDot = `<span class="agenda-dot" title="${detail}"></span>`;
+                }
+            }
+
             return `
-                <div class="${classes}" 
-                     onclick="app.addMissionToDate('${day.date.getFullYear()}-${String(day.date.getMonth() + 1).padStart(2, '0')}-${String(day.date.getDate()).padStart(2, '0')}')">
-                    <div class="day-number">${day.dayNumber}</div>
+                <div class="${classes}"
+                     onclick="app.addMissionToDate('${dateStr}')">
+                    <div class="day-number">${day.dayNumber}${agendaDot}</div>
                     ${missionsHtml}
                 </div>
             `;
@@ -1351,24 +1653,27 @@ class NurseSalaryApp {
                     }
                 }
             }
+            this.updateMissionAgendaInfo();
         });
     }
 
     /**
      * Ouvre la modale pour ajouter/modifier une mission
      */
-    openMissionModal(missionId = null, defaultDate = null) {
+    openMissionModal(missionId = null, defaultDate = null, prefill = null) {
         const modal = document.getElementById('mission-modal');
         const form = document.getElementById('mission-form');
         const title = document.getElementById('mission-modal-title');
         const rateSelect = document.getElementById('mission-rate');
         const deleteBtn = document.getElementById('delete-mission');
-        
+
         if (!modal || !form) return;
 
         // Réinitialiser le formulaire
         form.reset();
         this.currentEditingMission = missionId;
+        // Mission créée depuis un email Hublo (offre / mission attribuée)
+        this.pendingHubloPrefill = (!missionId && prefill) ? prefill : null;
 
         // Nettoyer la suggestion de salaire réel (sera réaffichée si pertinent)
         const suggestionEl = document.getElementById('real-salary-suggestion');
@@ -1446,9 +1751,14 @@ class NurseSalaryApp {
 
             // Nouvelle mission : tous les accordéons repliés
             this.applyAccordionDefaults('planned');
+
+            if (this.pendingHubloPrefill) {
+                this.applyHubloPrefill(this.pendingHubloPrefill);
+            }
         }
 
         this.showModal('mission-modal');
+        this.updateMissionAgendaInfo();
 
         // Si la mission est "Planifiée", on descend automatiquement au champ Statut
         // car le plus souvent on rouvre la mission pour en changer le statut.
@@ -1569,6 +1879,24 @@ class NurseSalaryApp {
             this.currentEditingMission
         );
         
+        // Conflit avec Google Agenda (uniquement pour les missions à venir)
+        if (window.hubloSync && (missionData.status === 'planned' || missionData.status === 'confirmed')) {
+            const availability = window.hubloSync.getAvailability(missionData.date, missionData.startTime, missionData.endTime);
+            if (availability.level === 'busy') {
+                dateValidation.warnings.push(
+                    'Conflit avec votre agenda : ' +
+                    availability.events.map(ev => window.HubloSync.describeBusy(ev)).join(', ')
+                );
+            }
+        }
+
+        // Mission créée depuis Hublo : garder la référence à la mission Hublo
+        const hubloPrefill = this.currentEditingMission ? null : this.pendingHubloPrefill;
+        if (hubloPrefill) {
+            missionData.hubloId = hubloPrefill.event.hubloId || null;
+            missionData.hubloUrl = hubloPrefill.event.url || null;
+        }
+
         if (dateValidation.warnings.length > 0) {
             const proceed = confirm(
                 `Attention :\n${dateValidation.warnings.join('\n')}\n\nVoulez-vous continuer ?`
@@ -1585,6 +1913,11 @@ class NurseSalaryApp {
         }
 
         if (success) {
+            if (hubloPrefill && window.hubloSync) {
+                window.hubloSync.markProcessed(hubloPrefill.msgIds, 'accepted');
+                // Mémoriser le type choisi pour les prochaines missions Hublo identiques
+                window.hubloSync.rememberRate(hubloPrefill.event, missionData.rateId);
+            }
             this.showNotification(
                 this.currentEditingMission ? 'Mission modifiée avec succès' : 'Mission ajoutée avec succès',
                 'success'
@@ -1967,6 +2300,7 @@ class NurseSalaryApp {
                 this.currentEditingRate = null;
             } else if (modalId === 'mission-modal') {
                 this.currentEditingMission = null;
+                this.pendingHubloPrefill = null;
             }
         }
     }

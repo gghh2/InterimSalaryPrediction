@@ -1695,3 +1695,197 @@ body {
         }
     }
 }
+/* ==========================================================================
+   Hublo & Google Agenda
+   ========================================================================== */
+
+.hublo-panel {
+    background: white;
+    border-radius: var(--border-radius);
+    box-shadow: var(--shadow);
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+}
+
+.hublo-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.hublo-panel-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--primary-color);
+}
+
+.hublo-panel-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--dark-gray);
+}
+
+.hublo-refresh-btn {
+    border: 1px solid var(--medium-gray);
+    background: white;
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    color: var(--primary-color);
+}
+
+.hublo-refresh-btn.spinning i {
+    animation: hublo-spin 1s linear infinite;
+}
+
+@keyframes hublo-spin {
+    to { transform: rotate(360deg); }
+}
+
+.hublo-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--dark-gray);
+    margin: 0.75rem 0 0.4rem;
+}
+
+.hublo-link-btn {
+    border: none;
+    background: none;
+    color: var(--primary-light);
+    font-size: 0.8rem;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.hublo-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    border: 1px solid var(--medium-gray);
+    border-left: 4px solid var(--info-color);
+    border-radius: var(--border-radius);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.hublo-card.hublo-confirm,
+.hublo-card.hublo-add {
+    border-left-color: var(--success-color);
+}
+
+.hublo-card.hublo-cancel {
+    border-left-color: var(--danger-color);
+}
+
+.hublo-card.hublo-offer {
+    border-left-color: var(--warning-color);
+}
+
+.hublo-card-main {
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.hublo-card-title {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.hublo-card-detail,
+.hublo-card-agenda {
+    font-size: 0.8rem;
+    color: var(--dark-gray);
+}
+
+.hublo-card-agenda {
+    margin-top: 0.15rem;
+}
+
+.hublo-card-actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.hublo-card-actions a.btn {
+    text-decoration: none;
+}
+
+.hublo-empty {
+    font-size: 0.85rem;
+    color: var(--dark-gray);
+    margin-top: 0.5rem;
+}
+
+.hublo-error {
+    font-size: 0.85rem;
+    color: var(--danger-color);
+    background: #fff5f5;
+    border-radius: var(--border-radius);
+    padding: 0.4rem 0.6rem;
+    margin-top: 0.5rem;
+}
+
+.availability-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    margin-left: 0.35rem;
+    white-space: nowrap;
+}
+
+.availability-badge.free { background: #f0fff4; color: #276749; }
+.availability-badge.check { background: #fffaf0; color: #975a16; }
+.availability-badge.busy { background: #fff5f5; color: #c53030; }
+
+/* Pastille "événement Google Agenda" à côté du numéro du jour */
+.agenda-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 4px;
+    border-radius: 50%;
+    background: #805ad5;
+    vertical-align: middle;
+}
+
+/* Bloc agenda sous la date dans la modale mission */
+.mission-agenda-info {
+    margin-top: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--border-radius);
+    font-size: 0.85rem;
+    background: var(--light-gray);
+}
+
+.mission-agenda-info.free { background: #f0fff4; color: #276749; }
+.mission-agenda-info.check { background: #fffaf0; color: #975a16; }
+.mission-agenda-info.busy { background: #fff5f5; color: #c53030; }
+
+@media (max-width: 768px) {
+    .hublo-panel {
+        padding: 0.6rem;
+    }
+
+    .hublo-card-actions {
+        width: 100%;
+    }
+
+    .hublo-card-actions .btn {
+        flex: 1;
+        text-align: center;
+    }
+}
